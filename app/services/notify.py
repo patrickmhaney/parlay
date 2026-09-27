@@ -127,28 +127,26 @@ def send_sms(db: Database, phone: str, message: str, kind: str = "picks_in",
 # --- composed messages -----------------------------------------------------
 
 
-def picks_are_in_message(picks: list[dict], base_url: str) -> str:
-    """Deliberately the same shape as the original text -- that part worked."""
-    lines = ["The picks are in!"]
-    for p in picks:
-        lines.append(f"-{p['display_name']}: {p['summary']}")
-    lines.append(base_url)
-    return "\n".join(lines)
+# These deliberately say nothing about what anyone bet.
+#
+# Both texts used to spell out the picks, and in week 2 of 2026 they stopped
+# arriving. Textbelt accepts a message that references bets, charges a credit,
+# and returns success:true -- then the carrier silently drops it, so the app's
+# own record said "sent" for a text nobody got. Four controlled sends to one
+# number settled it: the same body with and without the trailing link both
+# failed, and both bodies without the spreads delivered in under three
+# seconds. The picks are the trigger; the URL is fine. Gambling content is out
+# of bounds per Textbelt's terms and the carriers' SHAFT rules, and no wording
+# fixes that, so the bets stay on the site and the text only points at it.
+#
+# Keep it that way: naming a team and a number here will break delivery again.
 
 
-def results_message(week: int, rows: list[dict], base_url: str, parlay=None) -> str:
-    """Leads with the parlay -- that's the bet that matters -- then each leg."""
-    if parlay is not None and parlay.status == "HIT":
-        head = f"Week {week}: THE PARLAY HIT!"
-    elif parlay is not None and parlay.goose:
-        head = f"Week {week}: parlay missed. {parlay.goose} is the goose."
-    elif parlay is not None and parlay.status == "MISSED":
-        head = f"Week {week}: parlay missed ({parlay.won} of {parlay.legs} won)."
-    else:
-        head = f"Week {week} results:"
-    lines = [head]
-    for r in rows:
-        mark = {"WIN": "W", "LOSS": "L", "PUSH": "P"}.get(r["outcome"], "?")
-        lines.append(f"-{r['display_name']}: {mark}  {r['summary']}")
-    lines.append(base_url)
-    return "\n".join(lines)
+def picks_are_in_message(base_url: str) -> str:
+    """The board is full -- go look at it."""
+    return f"Everyone's ready. Time to lock in.\n{base_url}"
+
+
+def results_message(base_url: str) -> str:
+    """Only sent when the parlay hit, so it needs no detail to be good news."""
+    return f"Congrats on sweet victory.\n{base_url}"

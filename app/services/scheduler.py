@@ -17,7 +17,7 @@ from app.repositories import stats as stats_repo
 from app.repositories import users as users_repo
 from app.services import notify, sync
 from app.services.espn import EspnClient
-from app.services.picks_service import grade_pending, pick_summary
+from app.services.picks_service import grade_pending
 
 log = logging.getLogger(__name__)
 _scheduler: BackgroundScheduler | None = None
@@ -78,15 +78,13 @@ def _send_results(db, settings) -> None:
             continue
 
         picks = picks_repo.picks_for_week(db, syn["id"], season, week)
-        rows = [{"display_name": p["display_name"], "outcome": p["outcome"] or "?",
-                 "summary": pick_summary(p)} for p in picks if p["outcome"]]
-        if not rows:
+        if not any(p["outcome"] for p in picks):
             continue
         parlay = stats_repo.week_parlay(db, syn["id"], season, week)
         # Only text when the parlay hits -- nobody needs reminding they lost.
         # A missed week is still marked done so it's never reconsidered.
         if parlay.status == "HIT":
-            message = notify.results_message(week, rows, settings.base_url, parlay)
+            message = notify.results_message(settings.base_url)
             for m in users_repo.members(db, syn["id"]):
                 if m.get("phone"):
                     notify.send_sms(db, m["phone"], message, "results", syn["id"])

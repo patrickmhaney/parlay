@@ -122,8 +122,7 @@ def maybe_lock_and_notify(db: Database, syndicate_id: str, season: int, week: in
         return False  # someone else already locked it
 
     settings = get_settings()
-    rows = [{"display_name": p["display_name"], "summary": pick_summary(p)} for p in picks]
-    message = notify.picks_are_in_message(rows, settings.base_url)
+    message = notify.picks_are_in_message(settings.base_url)
     for m in members:
         if m.get("phone"):
             notify.send_sms(db, m["phone"], message, "picks_in", syndicate_id)

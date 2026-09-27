@@ -374,7 +374,9 @@ def test_results_text_goes_out_once_when_the_parlay_hits(db):
     scheduler._send_results(db, get_settings())
     assert count() == 1
     body = db.value("SELECT body FROM notifications WHERE syndicate_id = ? AND kind = 'results'", [syn["id"]])
-    assert body.startswith("Week 4: THE PARLAY HIT!")
+    # no team, no line: naming a bet is what got these texts dropped by the carrier
+    assert body.startswith("Congrats on sweet victory.")
+    assert "Week 4" not in body
     scheduler._send_results(db, get_settings())
     assert count() == 1                                     # not again
 
