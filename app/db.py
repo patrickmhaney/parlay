@@ -23,13 +23,15 @@ import duckdb
 log = logging.getLogger(__name__)
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"
+MEMORY_LIMIT = "256MB"
 
 
 class Database:
     def __init__(self, path: str | Path) -> None:
         self.path = str(path)
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        self._root = duckdb.connect(self.path)
+        # The default limit is 80% of RAM, too much for a small shared VM.
+        self._root = duckdb.connect(self.path, config={"memory_limit": MEMORY_LIMIT})
         self._local = threading.local()
         self._write_lock = threading.RLock()
 
@@ -61,8 +63,11 @@ class Database:
         return out[0] if out else None
 
     def value(self, sql: str, params: Sequence[Any] = ()) -> Any:
-        r = self._cur.execute(sql, list(params)).fetchone()
-        return r[0] if r else None
+        # fetchall, not fetchone: a partly-read result keeps its transaction
+        # open on this thread's cursor, which blocks checkpoints and makes
+        # DuckDB hold every old row version in memory.
+        r = self._cur.execute(sql, list(params)).fetchall()
+        return r[0][0] if r else None
 
     # -- writes -----------------------------------------------------------
 
@@ -106,7 +111,7 @@ class Database:
         )
         current = self._root.execute(
             "SELECT COALESCE(MAX(version), 0) FROM schema_version"
-        ).fetchone()[0]
+        ).fetchall()[0][0]  # fetchall: see value()
 
         applied: list[int] = []
         files = sorted(migrations_dir.glob("*.sql"), key=lambda p: p.name)
