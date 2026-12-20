@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import smtplib
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from pathlib import Path
 
@@ -23,14 +23,15 @@ log = logging.getLogger(__name__)
 
 
 def _record(db: Database, kind: str, channel: str, recipient: str, body: str,
-            status: str, error: str | None = None, syndicate_id: str | None = None) -> None:
+            status: str, error: str | None = None, syndicate_id: str | None = None,
+            provider_id: str | None = None) -> None:
     try:
         db.execute(
             """INSERT INTO notifications (id, syndicate_id, kind, channel, recipient,
-                                          body, status, error, created_at)
-               VALUES (?,?,?,?,?,?,?,?,?)""",
+                                          body, status, error, created_at, provider_id)
+               VALUES (?,?,?,?,?,?,?,?,?,?)""",
             [uuid.uuid4().hex, syndicate_id, kind, channel, recipient, body,
-             status, error, datetime.now(timezone.utc).replace(tzinfo=None)],
+             status, error, datetime.now(timezone.utc).replace(tzinfo=None), provider_id],
         )
     except Exception:  # logging must never break the request
         log.exception("could not record notification")
@@ -120,33 +121,59 @@ def send_sms(db: Database, phone: str, message: str, kind: str = "picks_in",
         log.error("sms to %s failed: %s", phone, exc)
         _record(db, kind, "sms", phone, message, "failed", str(exc), syndicate_id)
         return False
-    _record(db, kind, "sms", phone, message, "sent", None, syndicate_id)
+    text_id = payload.get("textId")
+    _record(db, kind, "sms", phone, message, "sent", None, syndicate_id,
+            provider_id=str(text_id) if text_id else None)
     return True
+
+
+def check_deliveries(db: Database) -> None:
+    """Ask Textbelt what became of recent texts. "sent" only means it accepted
+    them; the carrier can still drop them. Stops at DELIVERED or FAILED, or
+    after a day."""
+    since = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=1)
+    pending = db.rows(
+        """SELECT id, kind, recipient, provider_id, delivery_status
+           FROM notifications
+           WHERE channel = 'sms' AND provider_id IS NOT NULL AND created_at > ?
+             AND COALESCE(delivery_status, '') NOT IN ('DELIVERED', 'FAILED')""",
+        [since],
+    )
+    for n in pending:
+        try:
+            r = httpx.get(f"https://textbelt.com/status/{n['provider_id']}", timeout=20.0)
+            r.raise_for_status()
+            status = r.json().get("status")
+        except Exception as exc:
+            log.warning("could not check text %s: %s", n["provider_id"], exc)
+            continue
+        if not status or status == n["delivery_status"]:
+            continue
+        db.execute("UPDATE notifications SET delivery_status = ? WHERE id = ?",
+                   [status, n["id"]])
+        if status == "FAILED":
+            log.error("%s text to %s was not delivered", n["kind"], n["recipient"])
 
 
 # --- composed messages -----------------------------------------------------
 
 
-# These deliberately say nothing about what anyone bet.
+# No picks and no link. Both get these texts dropped, and Textbelt still
+# charges a credit and returns success:true when that happens.
 #
-# Both texts used to spell out the picks, and in week 2 of 2026 they stopped
-# arriving. Textbelt accepts a message that references bets, charges a credit,
-# and returns success:true -- then the carrier silently drops it, so the app's
-# own record said "sent" for a text nobody got. Four controlled sends to one
-# number settled it: the same body with and without the trailing link both
-# failed, and both bodies without the spreads delivered in under three
-# seconds. The picks are the trigger; the URL is fine. Gambling content is out
-# of bounds per Textbelt's terms and the carriers' SHAFT rules, and no wording
-# fixes that, so the bets stay on the site and the text only points at it.
+#   Week 2 of 2026: naming teams and spreads FAILED; the same text without them
+#   was DELIVERED.
+#   December 2026: the weekly text ending in the site's link FAILED; the same
+#   text without the link was DELIVERED, sent seconds apart to the same phone.
 #
-# Keep it that way: naming a team and a number here will break delivery again.
+# After changing the wording, check notifications.delivery_status.
 
 
-def picks_are_in_message(base_url: str) -> str:
+def picks_are_in_message() -> str:
     """The board is full -- go look at it."""
-    return f"Everyone's ready. Time to lock in.\n{base_url}"
+    return "Everyone's ready. Time to lock in."
 
 
-def results_message(base_url: str) -> str:
+def results_message() -> str:
     """Only sent when the parlay hit, so it needs no detail to be good news."""
-    return f"Congrats on sweet victory.\n{base_url}"
+    return "Congrats on sweet victory."

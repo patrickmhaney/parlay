@@ -85,7 +85,6 @@ the text, to every member with a phone number:
 
 ```
 Everyone's ready. Time to lock in.
-https://parlaysyndicate.com
 ```
 
 It's sent **exactly once per week**, even if something retries. If someone
@@ -93,16 +92,12 @@ never picks, the board never locks and this text doesn't go out.
 
 Texts are sent through Textbelt, using your key.
 
-**Why it doesn't list the picks.** It used to. In week 2 of 2026 the text
-stopped arriving: Textbelt accepts a message that mentions bets, charges a
-credit and reports success, and then the carrier drops it silently -- so the
-app's own log said "sent" for a text nobody received. Four test sends to one
-phone pinned it down: both versions naming teams and spreads failed, and both
-versions without them arrived in under three seconds, with or without the
-link. Gambling content is barred by Textbelt's terms and by the carriers'
-SHAFT rules, and no rewording gets around that. So the picks stay on the site
-and the text just points at it. **Don't put a team or a line back in these
-messages** -- that's what breaks delivery.
+**Why it has no picks and no link.** Both get the text dropped. Textbelt still
+charges a credit and reports success, so nothing looks wrong. In week 2 of
+2026, test texts naming teams and spreads failed and the same texts without
+them arrived. In December 2026 the weekly text failed with the site's link on
+the end and arrived without it, seconds apart on the same phone. **Don't put a
+team, a line or a link back in these messages** without checking delivery.
 
 ## 6. Grading: who won each bet
 
@@ -147,9 +142,8 @@ morning, after Monday night's game.
 - **If the parlay hit**, everyone gets:
   ```
   Congrats on sweet victory.
-  https://parlaysyndicate.com
   ```
-  No week number and no legs, for the delivery reason in section 5. The
+  No week number, legs or link, for the delivery reason in section 5. The
   week-by-week detail is on the Board and in Stats.
 - **If it missed, no text.** Nobody needs reminding. The week is marked done
   either way, so it's never reconsidered, and it's on the Board and in Stats
@@ -173,6 +167,7 @@ All computed live from graded picks. Filter by season or all time.
 | When (Eastern) | What happens |
 |---|---|
 | Any time | Picks shown as they're made; the board locks and texts on the last pick |
+| Every 5 minutes | Recent texts are checked for delivery |
 | Every hour at :17 | Lines and scores refresh; finished games are graded |
 | 7:00 AM daily | Final refresh and grading; a text if a finished week's parlay hit |
 | Midnight | Expired sign-in links and sessions are cleaned up |
@@ -187,15 +182,13 @@ All computed live from graded picks. Filter by season or all time.
   correction, but there's no button for it yet. Grading has been right on all
   265 historical picks, but if ESPN ever posts a wrong score, a fix currently
   means asking me.
-- **Textbelt credits:** 149 left as of 2026-09-27. Each week sends 5 "picks are
+- **Textbelt credits:** 87 left as of 2026-12-20. Each week sends 5 "picks are
   in" texts (plus 5 more in the rare week the parlay hits). Both texts are now
   well under 160 characters, so they cost one credit each rather than two --
   expect to top up late in the season.
-- **A "sent" text is not a delivered text.** The app records `sent` when
-  Textbelt returns success, which happens even when the carrier then discards
-  the message -- that's what hid the week 2 failure. Textbelt returns a
-  `textId` that `GET https://textbelt.com/status/<textId>` will grade as
-  DELIVERED or FAILED, but the app throws it away and stores nothing. If a text
-  ever goes missing again, that's the gap to close first.
+- **A "sent" text is not a delivered text.** `sent` means Textbelt accepted it.
+  The app then checks every 5 minutes, for up to a day, and stores the answer
+  in `notifications.delivery_status`: `DELIVERED` or `FAILED`. Failures are
+  logged as errors. Nothing is re-sent automatically.
 - **Game lines are a starting point.** They're DraftKings' number as of the
   last hourly refresh; enter your own book's number if it differs.

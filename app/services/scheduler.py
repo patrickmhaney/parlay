@@ -84,7 +84,7 @@ def _send_results(db, settings) -> None:
         # Only text when the parlay hits -- nobody needs reminding they lost.
         # A missed week is still marked done so it's never reconsidered.
         if parlay.status == "HIT":
-            message = notify.results_message(settings.base_url)
+            message = notify.results_message()
             for m in users_repo.members(db, syn["id"]):
                 if m.get("phone"):
                     notify.send_sms(db, m["phone"], message, "results", syn["id"])
@@ -92,6 +92,14 @@ def _send_results(db, settings) -> None:
             "INSERT INTO results_sent VALUES (?, ?, ?, now()::TIMESTAMP) ON CONFLICT DO NOTHING",
             [syn["id"], season, week],
         )
+
+
+def delivery_job() -> None:
+    """Find out whether recent texts arrived."""
+    try:
+        notify.check_deliveries(get_db())
+    except Exception:
+        log.exception("checking text delivery failed")
 
 
 def cleanup_job() -> None:
@@ -121,6 +129,7 @@ def start() -> BackgroundScheduler | None:
     # During the season, games finish at all hours; a light hourly pass keeps
     # the board current without hammering ESPN.
     sched.add_job(sync_job, CronTrigger(minute=17), id="sync_hourly", replace_existing=True)
+    sched.add_job(delivery_job, CronTrigger(minute="*/5"), id="delivery", replace_existing=True)
     sched.add_job(cleanup_job, CronTrigger(hour=4, minute=0), id="cleanup", replace_existing=True)
     sched.start()
     _scheduler = sched

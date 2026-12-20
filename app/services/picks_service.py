@@ -5,7 +5,6 @@ import logging
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 
-from app.config import get_settings
 from app.db import Database
 from app.repositories import games as games_repo
 from app.repositories import picks as picks_repo
@@ -121,8 +120,7 @@ def maybe_lock_and_notify(db: Database, syndicate_id: str, season: int, week: in
     if not picks_repo.lock_week(db, syndicate_id, season, week):
         return False  # someone else already locked it
 
-    settings = get_settings()
-    message = notify.picks_are_in_message(settings.base_url)
+    message = notify.picks_are_in_message()
     for m in members:
         if m.get("phone"):
             notify.send_sms(db, m["phone"], message, "picks_in", syndicate_id)
